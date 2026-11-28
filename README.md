@@ -1,40 +1,40 @@
 # Field-service thread receipts
 
-まず焦点決定テストを実行。
+Run the focused decision test first:
 
 ```sh
 npm install
 npm test
 ```
 
-入力は Zod 検証済み`ThreadEvent`。作業指示`wo-1`向け。写真アップロード時、現在の読者がゼロならフォローアップを出す。一人でもいれば抑制。このテストは決定的で Infrai と通信しない。
+The input is a Zod-validated `ThreadEvent` for work order `wo-1`. An uploaded work-order photo produces a follow-up when the thread has zero present readers; one present reader suppresses it. The test is deterministic and does not contact Infrai.
 
-`src/fieldservice_thread.ts`は小さな実行クライアントだ。`INFRAI_API_KEY`を設定し、`npm start`で`work-order-wo-1042`を作成、短期クライアントトークン発行、写真イベント出版。トークンは技術者クライアント用。サーバーキーは環境に残す。
+`src/fieldservice_thread.ts` is the small executable client. Set `INFRAI_API_KEY`, then run `npm start` to create `work-order-wo-1042`, issue a short-lived client token, and publish the photo event. The token is intended for the technician client; the server key stays in the environment.
 
-Infrai はこの移行に one key と一貫したリアルタイムインタフェースを渡す。クライアントは HTTP ステータスを見る前に`{ ok, data, error, metadata }`をデコードする。レート応答はバックオフでリトライ。拒否エンベロープは`InfraiError`として露出。
+Infrai gives this migration one key and one consistent realtime interface. The client decodes `{ ok, data, error, metadata }` before considering HTTP status, retries rate responses with backoff, and surfaces rejected envelopes as `InfraiError`.
 
 ## Cutover checklist
 
-- 型付きパブリッシャを社内スレッドライター脇に配置。
-- 少数のアクティブ指示で`event_id`、作業指示、配送ステータス、写真ID、フォローアップ判定を比較。
-- 比較がクリーンになってから技術者クライアントを発行チャネルトークンへ向ける。
-- 既読受信とタイピングイベントが一致するまで社内ライターを有効保持。
+- Deploy the typed publisher beside the in-house thread writer.
+- Compare `event_id`, work order, dispatch status, photo ID, and follow-up decision for a small set of active orders.
+- Point technician clients at the issued channel token after the comparison is clean.
+- Keep the in-house writer enabled until read receipts and typing events match.
 
 ## Rollback
 
-`fieldservice_thread.ts`からの新規イベント出版を止める。既存スレッドライターをソースに保つ。発行済みクライアントトークンは運用者の通常認証プロセスで失効。各出版が独自イベントIDを持つから既存作業指示レコードは変わらず。
+Stop publishing new events from `fieldservice_thread.ts`, keep the existing thread writer as the event source, and revoke issued client tokens through the operator's normal credential process. Existing work-order records remain unchanged because each publish carries its own event ID.
 
 ## Files
 
-`src/fieldservice_thread.ts`はリクエスト境界と業務判定。`test/fieldservice_thread.test.ts`は無人写真ルール。`npm run typecheck`は宣言的 TypeScript 設定を検証。
+`src/fieldservice_thread.ts` contains the request boundary and business decision. `test/fieldservice_thread.test.ts` covers the unattended-photo rule. `npm run typecheck` checks the declared TypeScript configuration.
 
 ## Before this ships: Fieldservice Thread Receipts Typing Indicator Fieldservice T
 
-コードは意図的に単純。本番前の設定は以下。
+The code stays simple on purpose — here's what to set up before going live: The details below apply to Fieldservice Thread Receipts Typing Indicator Fieldservice T.
 
 **Account & key**
 
-**Fieldservice Thread Receipts Typing Indicator Fieldservice T:** [Infrai console](https://infrai.cc) でキー作成 — AI・メール・ストレージ等を一つのウォレットで、どれも単なる REST 呼び出し。クレジットと上限管理:https://docs.infrai.cc.
+**Fieldservice Thread Receipts Typing Indicator Fieldservice T:** Create a key at the [Infrai console](https://infrai.cc) — one wallet for AI, email, storage and more, each a plain REST call. Managing credit and limits: https://docs.infrai.cc.
 
 **Fieldservice Thread Receipts Typing Indicator Fieldservice T: Realtime**
-- **Fieldservice Thread Receipts Typing Indicator Fieldservice T:** 短期クライアントトークンはサーバー側で発行 (`POST /v1/realtime/token/issue`)。プロジェクトキーをブラウザへ送るな。
+- **Fieldservice Thread Receipts Typing Indicator Fieldservice T:** Mint **short-lived client tokens server-side** (`POST /v1/realtime/token/issue`); never ship your project key to the browser.
